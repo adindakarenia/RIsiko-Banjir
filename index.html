@@ -11,8 +11,9 @@
         <link rel="stylesheet" href="css/qgis2web.css">
         <link rel="stylesheet" href="css/fontawesome-all.min.css">
         <link rel="stylesheet" href="css/leaflet-measure.css">
-        <!-- Library Analisis Spasial, Import SHP/KML/KMZ, & Export PDF -->
+        <!-- Library Analisis Spasial, Proyeksi Koordinat, Import SHP/KML/KMZ, & Export PDF -->
         <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/proj4@2.9.2/dist/proj4.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/@tmcw/togeojson@5.8.1/dist/togeojson.umd.js"></script>
@@ -108,7 +109,7 @@
             color: var(--sky-subtext);
         }
 
-        /* Wrapper Viewport Peta: Ukuran Pas 100% agar Kontrol Zoom, Locate, & Measure Muncul Normal */
+        /* Viewport & Pembungkus Rotasi Kanvas Terpisah */
         #map-viewport {
             position: absolute;
             top: 58px;
@@ -118,19 +119,64 @@
             overflow: hidden;
             background: #e2e8f0;
         }
-        #map {
+        #map-rotator {
             position: absolute;
-            top: 0;
-            left: 0;
+            top: 50%;
+            left: 50%;
+            width: 150vmax;
+            height: 150vmax;
+            margin-left: -75vmax;
+            margin-top: -75vmax;
+            transform: rotate(0deg);
+            transform-origin: center center;
+            will-change: transform;
+        }
+        #map {
             width: 100%;
             height: 100%;
         }
-        /* Rotasi hanya diterapkan pada map-pane (kanvas peta), bukan pada tombol kontrol UI */
-        #map .leaflet-map-pane {
-            transform-origin: center center;
-            transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-            will-change: transform;
+
+        /* Overlay Kontrol Sudut Leaflet di Viewport Layar Asli */
+        #screen-controls-overlay {
+            position: fixed;
+            top: 58px;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            pointer-events: none;
+            z-index: 1145;
         }
+        #screen-controls-overlay .leaflet-control {
+            pointer-events: auto;
+        }
+        #screen-controls-overlay .leaflet-top.leaflet-right {
+            top: 14px;
+            right: 14px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+            z-index: 1155;
+        }
+        #screen-controls-overlay .leaflet-top.leaflet-right .leaflet-control {
+            margin: 0 !important;
+        }
+        #screen-controls-overlay .leaflet-bottom.leaflet-left {
+            bottom: 12px;
+            left: 14px;
+        }
+        #screen-controls-overlay .leaflet-bottom.leaflet-right {
+            bottom: 12px;
+            right: 14px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 6px;
+        }
+        #screen-controls-overlay .leaflet-bottom.leaflet-right .leaflet-control {
+            margin: 0 !important;
+        }
+
         #map.pick-point-mode,
         #map.pick-point-mode .leaflet-container,
         #map.pick-point-mode .leaflet-interactive,
@@ -166,20 +212,21 @@
         #modern-search-wrapper {
             position: fixed;
             top: 72px;
-            right: 62px;
+            right: 58px;
             z-index: 1150;
-            width: 270px;
-            max-width: calc(100vw - 140px);
+            width: 265px;
+            max-width: calc(100vw - 135px);
         }
         .modern-search-box {
             display: flex;
             align-items: center;
             background: rgba(255, 255, 255, 0.97);
             border: 1.5px solid #7dd3fc;
-            border-radius: 11px;
-            box-shadow: 0 4px 14px rgba(2, 132, 199, 0.16);
+            border-radius: 10px;
+            box-shadow: 0 3px 12px rgba(2, 132, 199, 0.16);
             padding: 0 10px;
-            height: 38px;
+            height: 36px;
+            box-sizing: border-box;
         }
         .modern-search-box:focus-within {
             border-color: #0284c7;
@@ -225,7 +272,7 @@
             margin-top: 6px;
             background: rgba(255, 255, 255, 0.98);
             border: 1.5px solid #7dd3fc;
-            border-radius: 11px;
+            border-radius: 10px;
             box-shadow: 0 6px 20px rgba(2, 132, 199, 0.2);
             max-height: 240px;
             overflow-y: auto;
@@ -260,28 +307,82 @@
         }
 
         /* =========================================================
-           KOMPAS ARAH MATA ANGIN & KONTROL ROTASI PETA (SISI KANAN)
+           LEFT ICON RAIL, KOMPAS ROTASI DI BAWAHNYA, & SLIDE-OUT DRAWER
            ========================================================= */
-        #right-compass-rotate-widget {
+        #left-sidebar-wrapper {
             position: fixed;
-            top: 235px;
-            right: 10px;
-            z-index: 1140;
+            top: 72px;
+            left: 14px;
+            z-index: 1150;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            pointer-events: none;
+        }
+        #left-rail-column {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            pointer-events: none;
+        }
+        #left-icon-rail {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.96);
+            border: 1.5px solid #7dd3fc;
+            border-radius: 14px;
+            padding: 7px;
+            box-shadow: 0 4px 16px rgba(2, 132, 199, 0.18);
+            pointer-events: auto;
+            width: 54px;
+            box-sizing: border-box;
+            align-items: center;
+        }
+        .rail-btn {
+            width: 38px;
+            height: 38px;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            background: var(--sky-soft);
+            color: var(--sky-text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.16s ease;
+        }
+        .rail-btn:hover {
+            background: var(--sky-light);
+            color: var(--sky-primary);
+            border-color: #7dd3fc;
+        }
+        .rail-btn.active {
+            background: var(--sky-primary);
+            color: #ffffff;
+            box-shadow: 0 2px 8px rgba(2, 132, 199, 0.32);
+        }
+
+        /* Kompas Arah Mata Angin & Kontrol Rotasi Peta di Bawah 4 Ikon Kiri */
+        #left-compass-rotate-widget {
             background: rgba(255, 255, 255, 0.96);
             border: 1.5px solid #7dd3fc;
             border-radius: 14px;
             box-shadow: 0 4px 16px rgba(2, 132, 199, 0.18);
-            padding: 8px 7px;
+            padding: 8px 6px;
             display: flex;
             flex-direction: column;
             align-items: center;
             gap: 6px;
             width: 54px;
             box-sizing: border-box;
+            user-select: none;
+            pointer-events: auto;
         }
         #compass-dial-btn {
-            width: 40px;
-            height: 40px;
+            width: 38px;
+            height: 38px;
             border-radius: 50%;
             border: 1.5px solid #7dd3fc;
             background: radial-gradient(circle, #ffffff 60%, #e0f2fe 100%);
@@ -297,7 +398,7 @@
             border-color: #0284c7;
         }
         #compass-needle-svg {
-            transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: transform;
         }
         .rotate-btn-row {
             display: flex;
@@ -325,7 +426,7 @@
             color: #ffffff;
         }
         #rotate-angle-badge {
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: 700;
             color: #0369a1;
             background: #e0f2fe;
@@ -334,57 +435,9 @@
             text-align: center;
         }
 
-        /* =========================================================
-           LEFT ICON RAIL & SLIDE-OUT DRAWER
-           ========================================================= */
-        #left-sidebar-wrapper {
-            position: fixed;
-            top: 72px;
-            left: 14px;
-            z-index: 1150;
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-            pointer-events: none;
-        }
-        #left-icon-rail {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            background: rgba(255, 255, 255, 0.96);
-            border: 1.5px solid #7dd3fc;
-            border-radius: 14px;
-            padding: 7px;
-            box-shadow: 0 4px 16px rgba(2, 132, 199, 0.18);
-            pointer-events: auto;
-        }
-        .rail-btn {
-            width: 40px;
-            height: 40px;
-            border: 1px solid transparent;
-            border-radius: 10px;
-            background: var(--sky-soft);
-            color: var(--sky-text);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: all 0.16s ease;
-        }
-        .rail-btn:hover {
-            background: var(--sky-light);
-            color: var(--sky-primary);
-            border-color: #7dd3fc;
-        }
-        .rail-btn.active {
-            background: var(--sky-primary);
-            color: #ffffff;
-            box-shadow: 0 2px 8px rgba(2, 132, 199, 0.32);
-        }
-
         /* Drawer Panel di Sebelah Kanan Icon Rail */
         #left-drawer-panel {
-            width: 330px;
+            width: 335px;
             max-width: calc(100vw - 85px);
             max-height: calc(100vh - 135px);
             background: rgba(255, 255, 255, 0.98);
@@ -549,6 +602,25 @@
             background: #0284c7;
             color: #ffffff;
         }
+        .arcmap-zoom-btn {
+            width: 19px;
+            height: 19px;
+            border: 1px solid #a7f3d0;
+            background: #ecfdf5;
+            color: #047857;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+        .arcmap-zoom-btn:hover {
+            background: #047857;
+            color: #ffffff;
+        }
         .arcmap-remove-btn {
             width: 19px;
             height: 19px;
@@ -600,7 +672,33 @@
             height: 14px;
             border-radius: 3px;
             border: 1.5px solid #047857;
-            background: rgba(16, 185, 129, 0.45);
+            background: rgba(16, 185, 129, 0.55);
+            flex-shrink: 0;
+        }
+        .classify-field-row {
+            margin-bottom: 7px;
+            background: #ffffff;
+            border: 1px solid #a7f3d0;
+            border-radius: 6px;
+            padding: 5px 7px;
+        }
+        .classify-field-row label {
+            display: block;
+            font-size: 10.5px;
+            font-weight: 700;
+            color: #065f46;
+            margin-bottom: 3px;
+        }
+        .classify-field-select {
+            width: 100%;
+            font-size: 11px;
+            padding: 4px 6px;
+            border-radius: 5px;
+            border: 1px solid #6ee7b7;
+            color: #064e3b;
+            background: #ecfdf5;
+            font-weight: 600;
+            cursor: pointer;
         }
         .arcmap-opacity-row {
             display: flex;
@@ -745,6 +843,13 @@
         .tool-btn-secondary:hover {
             background: #bae6fd;
         }
+        .tool-btn-emerald {
+            background: #059669;
+            color: #ffffff;
+        }
+        .tool-btn-emerald:hover {
+            background: #047857;
+        }
         .tool-btn-reset {
             background: #f1f5f9;
             color: #475569;
@@ -850,12 +955,12 @@
             color: var(--sky-primary) !important;
             border: 1.5px solid #7dd3fc !important;
             border-radius: 50% !important;
-            width: 36px !important;
-            height: 36px !important;
-            line-height: 33px !important;
+            width: 34px !important;
+            height: 34px !important;
+            line-height: 31px !important;
             text-align: center !important;
             font-weight: 800 !important;
-            font-size: 16px !important;
+            font-size: 15px !important;
             box-shadow: 0 3px 12px rgba(2, 132, 199, 0.22) !important;
             cursor: pointer;
         }
@@ -872,33 +977,73 @@
             text-align: left !important;
         }
 
-        /* Kontrol Peta Kanan Atas (Zoom +/-, Locate, Measure) */
-        .leaflet-top.leaflet-right {
-            z-index: 1145 !important;
-        }
-        .leaflet-bar {
-            border: 1px solid var(--sky-border) !important;
+        /* =========================================================
+           PENYERAGAMAN UKURAN IKON KANAN ATAS (+, -, LOCATE, MEASURE)
+           ========================================================= */
+        .leaflet-bar,
+        .leaflet-control-locate,
+        .leaflet-control-measure {
+            border: 1.5px solid #7dd3fc !important;
             border-radius: 10px !important;
-            box-shadow: 0 3px 10px rgba(2, 132, 199, 0.14) !important;
+            box-shadow: 0 3px 12px rgba(2, 132, 199, 0.16) !important;
+            background: #ffffff !important;
             overflow: hidden;
         }
-        .leaflet-bar a {
+        .leaflet-bar a,
+        .leaflet-control-locate a,
+        .leaflet-control-measure-toggle {
+            width: 34px !important;
+            height: 34px !important;
+            line-height: 34px !important;
             background-color: #ffffff !important;
+            background-image: none !important;
             color: var(--sky-text) !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            text-decoration: none !important;
+            box-sizing: border-box !important;
+            transition: all 0.15s ease;
+        }
+        .leaflet-control-zoom-in,
+        .leaflet-control-zoom-out {
+            font-size: 18px !important;
+            font-weight: 700 !important;
+        }
+        .leaflet-control-zoom-in {
             border-bottom: 1px solid var(--sky-light) !important;
         }
-        .leaflet-bar a:hover {
+        .leaflet-bar a:hover,
+        .leaflet-control-locate a:hover,
+        .leaflet-control-measure-toggle:hover {
             background-color: var(--sky-soft) !important;
             color: var(--sky-primary) !important;
         }
-        .leaflet-control-measure {
-            border: 1px solid var(--sky-border) !important;
-            border-radius: 10px !important;
-            box-shadow: 0 3px 10px rgba(2, 132, 199, 0.14) !important;
-            background: #ffffff !important;
+        /* Ukuran ikon SVG/FontAwesome di dalam tombol kanan atas seragam */
+        .leaflet-control-locate a span,
+        .leaflet-control-locate a i,
+        .leaflet-control-measure-toggle svg,
+        .leaflet-control-measure-toggle i {
+            width: 16px !important;
+            height: 16px !important;
+            font-size: 15px !important;
+            line-height: 16px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            margin: 0 !important;
         }
-        .leaflet-control-measure-toggle {
+        .leaflet-control-measure.leaflet-control-measure-expanded {
+            padding: 0 !important;
+            border-radius: 11px !important;
+        }
+        .leaflet-control-measure-interaction {
+            background: #ffffff !important;
+            padding: 11px 13px !important;
             color: var(--sky-text) !important;
+            font-size: 12px !important;
         }
 
         /* Popup Rapi dengan "-" untuk Kolom Kosong */
@@ -957,8 +1102,22 @@
             font-weight: 700 !important;
         }
 
+        /* Rapikan Attribution & Indikator Koordinat di Kanan Bawah */
+        .leaflet-control-attribution {
+            background: rgba(255, 255, 255, 0.9) !important;
+            padding: 3px 8px !important;
+            border-radius: 6px !important;
+            border: 1px solid #bae6fd !important;
+            font-size: 10.5px !important;
+            color: #475569 !important;
+            max-width: 46vw;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            box-shadow: 0 2px 6px rgba(2, 132, 199, 0.12);
+        }
         .coord-box {
-            background: rgba(240, 249, 255, 0.95);
+            background: rgba(240, 249, 255, 0.96);
             border: 1px solid #7dd3fc;
             color: var(--sky-text);
             padding: 4px 10px;
@@ -1007,42 +1166,44 @@
             <div id="modern-search-results"></div>
         </div>
 
-        <!-- Kompas Arah Mata Angin & Kontrol Rotasi Peta di Kanan -->
-        <div id="right-compass-rotate-widget" title="Arah Mata Angin & Rotasi Peta (Klik Kompas untuk Reset Utara)">
-            <button type="button" id="compass-dial-btn" title="Reset Arah Utara ke Atas (0°)">
-                <svg id="compass-needle-svg" width="32" height="32" viewBox="0 0 40 40">
-                    <text x="20" y="7.5" text-anchor="middle" font-size="7.5" font-weight="800" fill="#dc2626">U</text>
-                    <text x="20" y="38.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#475569">S</text>
-                    <text x="35.5" y="22.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#475569">T</text>
-                    <text x="4.5" y="22.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#475569">B</text>
-                    <polygon points="20,9 23.5,20 20,18 16.5,20" fill="#dc2626"/>
-                    <polygon points="20,31 23.5,20 20,22 16.5,20" fill="#0369a1"/>
-                    <circle cx="20" cy="20" r="2.2" fill="#ffffff" stroke="#0c4a6e" stroke-width="1"/>
-                </svg>
-            </button>
-            <div class="rotate-btn-row">
-                <button type="button" class="rotate-step-btn" id="btn-rotate-left" title="Putar Peta Berlawanan Jarum Jam (-15°)">&#8634;</button>
-                <button type="button" class="rotate-step-btn" id="btn-rotate-right" title="Putar Peta Searah Jarum Jam (+15°)">&#8635;</button>
-            </div>
-            <div id="rotate-angle-badge">0&deg;</div>
-        </div>
-
-        <!-- Sidebar Ikon & Drawer di Sebelah Kiri -->
+        <!-- Sidebar Ikon, Kompas Rotasi di Bawahnya, & Drawer di Sebelah Kiri -->
         <div id="left-sidebar-wrapper">
-            <nav id="left-icon-rail" aria-label="Menu Katalog Peta">
-                <button type="button" class="rail-btn active" data-tab="tab-layers" data-title="Table of Contents (Layer & Basemap)" title="Layer Aktif & Basemap">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
-                </button>
-                <button type="button" class="rail-btn" data-tab="tab-analysis" data-title="Site Analysis" title="Site Analysis (Buffer & Clip)">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3"></circle><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line></svg>
-                </button>
-                <button type="button" class="rail-btn" data-tab="tab-io" data-title="Import & Export Peta" title="Import (SHP/KML/KMZ) & Export (PDF/JPG)">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                </button>
-                <button type="button" class="rail-btn" data-tab="tab-sources" data-title="Sumber Data" title="Sumber Data">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
-                </button>
-            </nav>
+            <div id="left-rail-column">
+                <nav id="left-icon-rail" aria-label="Menu Katalog Peta">
+                    <button type="button" class="rail-btn active" data-tab="tab-layers" data-title="Table of Contents (Layer & Basemap)" title="Layer Aktif & Basemap">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
+                    </button>
+                    <button type="button" class="rail-btn" data-tab="tab-analysis" data-title="Site Analysis" title="Site Analysis (Buffer & Clip)">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3"></circle><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line></svg>
+                    </button>
+                    <button type="button" class="rail-btn" data-tab="tab-io" data-title="Import & Export Peta" title="Import (SHP/KML/KMZ) & Export (PDF/JPG/GeoJSON)">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                    </button>
+                    <button type="button" class="rail-btn" data-tab="tab-sources" data-title="Sumber Data" title="Sumber Data">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+                    </button>
+                </nav>
+
+                <!-- Kompas Arah Mata Angin & Kontrol Rotasi Peta di Bawah 4 Ikon Kiri -->
+                <div id="left-compass-rotate-widget" title="Arah Mata Angin & Rotasi Peta (Klik Kompas untuk Reset Utara)">
+                    <button type="button" id="compass-dial-btn" title="Reset Arah Utara ke Atas (0°)">
+                        <svg id="compass-needle-svg" width="30" height="30" viewBox="0 0 40 40">
+                            <text x="20" y="7.5" text-anchor="middle" font-size="7.5" font-weight="800" fill="#dc2626">U</text>
+                            <text x="20" y="38.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#475569">S</text>
+                            <text x="35.5" y="22.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#475569">T</text>
+                            <text x="4.5" y="22.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#475569">B</text>
+                            <polygon points="20,9 23.5,20 20,18 16.5,20" fill="#dc2626"/>
+                            <polygon points="20,31 23.5,20 20,22 16.5,20" fill="#0369a1"/>
+                            <circle cx="20" cy="20" r="2.2" fill="#ffffff" stroke="#0c4a6e" stroke-width="1"/>
+                        </svg>
+                    </button>
+                    <div class="rotate-btn-row">
+                        <button type="button" class="rotate-step-btn" id="btn-rotate-left" title="Putar Peta ke Kiri (Tahan atau Klik)">&#8634;</button>
+                        <button type="button" class="rotate-step-btn" id="btn-rotate-right" title="Putar Peta ke Kanan (Tahan atau Klik)">&#8635;</button>
+                    </div>
+                    <div id="rotate-angle-badge">0&deg;</div>
+                </div>
+            </div>
 
             <aside id="left-drawer-panel">
                 <div class="drawer-header">
@@ -1059,10 +1220,10 @@
                         </div>
                         <div id="arcmap-toc-list"></div>
 
-                        <!-- Grup Data Import Pengguna -->
+                        <!-- Grup Data Import Pengguna + Klasifikasi Otomatis -->
                         <div id="imported-layers-section" style="display:none;">
                             <div class="arcmap-section-badge">
-                                <span>Data Import (Layer Pengguna)</span>
+                                <span>Data Import &amp; Klasifikasi</span>
                                 <span id="imported-count-badge">0</span>
                             </div>
                             <div id="arcmap-imported-list"></div>
@@ -1127,22 +1288,22 @@
                         </div>
                     </div>
 
-                    <!-- TAB 3: IMPORT (SHP / KML / KMZ / GEOJSON) & EXPORT (PDF / JPG) -->
+                    <!-- TAB 3: IMPORT (SHP / KML / KMZ / GEOJSON) & EXPORT (PDF / JPG / GEOJSON) -->
                     <div id="tab-io" class="drawer-tab-content">
                         <div class="tool-card">
                             <div class="tool-card-title">Import Layer Spasial ke Peta</div>
-                            <div class="tool-desc">Mendukung file <strong>Shapefile (.shp / .zip)</strong>, <strong>KML (.kml)</strong>, <strong>KMZ (.kmz)</strong>, dan <strong>GeoJSON (.geojson / .json)</strong>. Layer otomatis masuk ke grup <em>Data Import (Layer Pengguna)</em>.</div>
+                            <div class="tool-desc">Mendukung file <strong>Shapefile (.zip / .shp)</strong>, <strong>KML (.kml)</strong>, <strong>KMZ (.kmz)</strong>, dan <strong>GeoJSON (.geojson / .json)</strong>. Data yang belum terklasifikasi (misal <em>Gempa Bumi</em>) dapat langsung diklasifikasikan warnanya di tab <strong>Layer</strong>.</div>
                             <label for="import-spatial-input" class="file-drop-zone">
                                 <strong>+ Pilih File SHP, KML, KMZ, atau GeoJSON</strong>
                                 <span>Klik untuk mengunggah file dari perangkat Anda</span>
                             </label>
                             <input type="file" id="import-spatial-input" accept=".shp,.zip,.kml,.kmz,.geojson,.json" style="display:none;">
-                            <div id="import-feedback" style="font-size:11.5px;color:#0369a1;font-weight:600;"></div>
+                            <div id="import-feedback" style="font-size:11.5px;color:#0369a1;font-weight:600;line-height:1.4;"></div>
                         </div>
 
                         <div class="tool-card">
                             <div class="tool-card-title">Export Layout Peta (JPG &amp; PDF)</div>
-                            <div class="tool-desc">Cetak tampilan peta aktif lengkap dengan judul, kompas arah mata angin, legenda, batas administrasi, dan seluruh layer aktif ke dalam file JPG atau PDF.</div>
+                            <div class="tool-desc">Cetak tampilan peta aktif dengan proporsi presisi lengkap bersama judul, kompas, legenda, batas administrasi, dan seluruh layer aktif.</div>
                             <button type="button" id="export-btn-jpg" class="tool-btn tool-btn-primary" style="margin-bottom:6px;">
                                 Export Tampilan Peta ke JPG
                             </button>
@@ -1150,6 +1311,19 @@
                                 Export Tampilan Peta ke PDF
                             </button>
                             <div id="export-feedback" style="font-size:11px;color:#0369a1;margin-top:6px;font-weight:600;"></div>
+                        </div>
+
+                        <div class="tool-card">
+                            <div class="tool-card-title">Export Data Spasial ke GeoJSON</div>
+                            <div class="tool-desc">Unduh layer hasil import (lengkap dengan atribut kelas hasil klasifikasi) atau layer aktif ke format <strong>.geojson</strong>.</div>
+                            <select id="export-geojson-select" class="tool-select">
+                                <option value="risiko">Tingkat Risiko Banjir (Jakarta Timur)</option>
+                                <option value="aksi">Aksi &amp; Survei Penanggulangan Banjir</option>
+                                <option value="sungai">Jaringan Sungai Jakarta Timur</option>
+                            </select>
+                            <button type="button" id="export-btn-geojson" class="tool-btn tool-btn-emerald">
+                                Download File GeoJSON (.geojson)
+                            </button>
                         </div>
                     </div>
 
@@ -1176,8 +1350,11 @@
         </div>
 
         <div id="map-viewport">
-            <div id="map"></div>
+            <div id="map-rotator">
+                <div id="map"></div>
+            </div>
         </div>
+        <div id="screen-controls-overlay"></div>
 
         <script src="js/qgis2web_expressions.js"></script>
         <script src="js/leaflet.js"></script>
@@ -1318,6 +1495,7 @@
         });
         L.Map.addInitHook('addHandler', 'smoothWheelZoom', L.Map.SmoothWheelZoom);
 
+        var defaultJakartaTimurBounds = [[-6.380104440809311, 106.7615923703261], [-6.1467780550168625, 107.05792921113799]];
         var map = L.map('map', {
             zoomControl: false,
             scrollWheelZoom: false,
@@ -1332,56 +1510,97 @@
             zoomDelta: 1,
             inertia: true,
             inertiaDeceleration: 2400
-        }).fitBounds([[-6.380104440809311,106.7615923703261],[-6.1467780550168625,107.05792921113799]]);
+        }).fitBounds(defaultJakartaTimurBounds);
 
-        // =========================================================================
-        // KOMPAS ARAH MATA ANGIN & ROTASI KANVAS PETA (KONTROL ZOOM/MEASURE TETAP MUNCUL)
-        // =========================================================================
-        var currentBearing = 0;
-        var mapEl = document.getElementById('map');
-        var mapPaneEl = map.getPane('mapPane');
-        var compassNeedle = document.getElementById('compass-needle-svg');
-        var angleBadge = document.getElementById('rotate-angle-badge');
-
-        function updateMapPaneOrigin() {
-            if (!mapPaneEl) return;
-            var size = map.getSize();
-            var pos = L.DomUtil.getPosition(mapPaneEl) || L.point(0, 0);
-            var ox = (size.x / 2) - pos.x;
-            var oy = (size.y / 2) - pos.y;
-            mapPaneEl.style.transformOrigin = ox + 'px ' + oy + 'px';
-        }
-
-        function setMapBearing(deg) {
-            currentBearing = ((deg % 360) + 360) % 360;
-            updateMapPaneOrigin();
-            var scaleFactor = (currentBearing === 0) ? 1 : 1.38;
-            mapPaneEl.style.transform = 'rotate(' + currentBearing + 'deg) scale(' + scaleFactor + ')';
-            compassNeedle.style.transform = 'rotate(' + currentBearing + 'deg)';
-            angleBadge.textContent = Math.round(currentBearing) + '°';
-        }
-
-        map.on('move zoom viewreset resize', function () {
-            if (currentBearing !== 0) {
-                updateMapPaneOrigin();
+        // Pindahkan kontainer kontrol sudut Leaflet keluar dari #map-rotator agar seluruh ikon kanan atas tetap tampil
+        var screenOverlay = document.getElementById('screen-controls-overlay');
+        ['topcenter', 'topleft', 'topright', 'bottomleft', 'bottomright'].forEach(function (corner) {
+            if (map._controlCorners[corner]) {
+                screenOverlay.appendChild(map._controlCorners[corner]);
             }
         });
 
-        document.getElementById('btn-rotate-left').addEventListener('click', function () {
-            setMapBearing(currentBearing - 15);
-        });
-        document.getElementById('btn-rotate-right').addEventListener('click', function () {
-            setMapBearing(currentBearing + 15);
-        });
+        // =========================================================================
+        // ROTASI 60FPS MURNI & STABIL (TANPA BENTROK DENGAN LEAFLET / TANPA MAJU-MUNDUR)
+        // =========================================================================
+        var currentBearing = 0;
+        var targetBearing = 0;
+        var rotateAnimId = null;
+        var holdRotateTimer = null;
+
+        var mapEl = document.getElementById('map');
+        var mapRotatorEl = document.getElementById('map-rotator');
+        var compassNeedle = document.getElementById('compass-needle-svg');
+        var angleBadge = document.getElementById('rotate-angle-badge');
+
+        function renderRotationFrame() {
+            var diff = targetBearing - currentBearing;
+            if (Math.abs(diff) < 0.03) {
+                currentBearing = targetBearing;
+                mapRotatorEl.style.transform = 'rotate(' + currentBearing.toFixed(3) + 'deg)';
+                compassNeedle.style.transform = 'rotate(' + currentBearing.toFixed(3) + 'deg)';
+                var finalDeg = ((Math.round(currentBearing) % 360) + 360) % 360;
+                angleBadge.textContent = finalDeg + '°';
+                rotateAnimId = null;
+                return;
+            }
+
+            currentBearing += diff * 0.24;
+            mapRotatorEl.style.transform = 'rotate(' + currentBearing.toFixed(3) + 'deg)';
+            compassNeedle.style.transform = 'rotate(' + currentBearing.toFixed(3) + 'deg)';
+            var displayDeg = ((Math.round(currentBearing) % 360) + 360) % 360;
+            angleBadge.textContent = displayDeg + '°';
+            rotateAnimId = requestAnimationFrame(renderRotationFrame);
+        }
+
+        function rotateMapBy(deltaDeg) {
+            targetBearing += deltaDeg;
+            if (!rotateAnimId) {
+                rotateAnimId = requestAnimationFrame(renderRotationFrame);
+            }
+        }
+
+        function resetMapNorth() {
+            var remainder = ((currentBearing % 360) + 360) % 360;
+            if (remainder > 180) {
+                targetBearing = currentBearing + (360 - remainder);
+            } else {
+                targetBearing = currentBearing - remainder;
+            }
+            if (!rotateAnimId) {
+                rotateAnimId = requestAnimationFrame(renderRotationFrame);
+            }
+        }
+
+        function bindSmoothRotateButton(btnId, stepDeg) {
+            var btn = document.getElementById(btnId);
+            btn.addEventListener('click', function () {
+                rotateMapBy(stepDeg);
+            });
+            btn.addEventListener('mousedown', function () {
+                clearInterval(holdRotateTimer);
+                holdRotateTimer = setInterval(function () {
+                    rotateMapBy(stepDeg * 0.45);
+                }, 35);
+            });
+            ['mouseup', 'mouseleave'].forEach(function (evtName) {
+                btn.addEventListener(evtName, function () {
+                    clearInterval(holdRotateTimer);
+                });
+            });
+        }
+        bindSmoothRotateButton('btn-rotate-left', -15);
+        bindSmoothRotateButton('btn-rotate-right', 15);
+
         document.getElementById('compass-dial-btn').addEventListener('click', function () {
-            setMapBearing(0);
+            resetMapNorth();
         });
 
         var hash = new L.Hash(map);
         map.attributionControl.setPrefix('<a href="https://github.com/qgis2web/qgis2web" target="_blank">qgis2web</a> &middot; <a href="https://leafletjs.com">Leaflet</a> &middot; <a href="https://qgis.org">QGIS</a>');
         var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
 
-        // Kontrol Zoom (+/-), Lokasi, & Measure di Kanan Atas
+        // Kontrol Zoom (+/-), Lokasi, & Measure di Kanan Atas (Ukuran Seragam)
         L.control.zoom({ position: 'topright' }).addTo(map);
         L.control.locate({ position: 'topright', locateOptions: {maxZoom: 19} }).addTo(map);
 
@@ -1393,8 +1612,10 @@
             secondaryAreaUnit: 'hectares'
         });
         measureControl.addTo(map);
-        document.getElementsByClassName('leaflet-control-measure-toggle')[0].innerHTML = '';
-        document.getElementsByClassName('leaflet-control-measure-toggle')[0].className += ' fas fa-ruler';
+        var measureToggleEl = document.querySelector('.leaflet-control-measure-toggle');
+        if (measureToggleEl) {
+            measureToggleEl.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"></path><path d="m14.5 12.5 2-2"></path><path d="m11.5 9.5 2-2"></path><path d="m8.5 6.5 2-2"></path><path d="m17.5 15.5 2-2"></path></svg>';
+        }
 
         // Ikon "i" Penjelasan WebGIS di Kiri Bawah
         var abstract = new L.Control({'position':'bottomleft'});
@@ -1440,6 +1661,10 @@
             return this._div;
         };
         coordControl.addTo(map);
+        var attrEl = document.querySelector('.leaflet-control-attribution');
+        if (attrEl && attrEl.parentNode) {
+            attrEl.parentNode.appendChild(attrEl);
+        }
         map.on('mousemove', function (e) {
             coordControl._div.innerHTML = 'Lat: ' + e.latlng.lat.toFixed(5) + ' &nbsp;|&nbsp; Lng: ' + e.latlng.lng.toFixed(5);
         });
@@ -1560,8 +1785,8 @@
         bounds_group.addLayer(layer_TingkatRisikoBanjir_1);
         map.addLayer(layer_TingkatRisikoBanjir_1);
 
- // =========================================================================
-        // LAYER BATAS ADMINISTRASI JAKARTA TIMUR (PRESISI)
+        // =========================================================================
+        // LAYER BATAS ADMINISTRASI JAKARTA TIMUR (GARIS - TITIK - TITIK - GARIS)
         // =========================================================================
         var batasOpacity = 1.0;
 
@@ -1589,7 +1814,6 @@
         });
         map.addLayer(layer_BatasAdministrasi_Jaktim);
 
-        // Mengambil poligon batas resmi Kota Administrasi Jakarta Timur (Nominatim GeoJSON)
         fetch('https://nominatim.openstreetmap.org/search?q=Kota+Administrasi+Jakarta+Timur&format=geojson&polygon_geojson=1&limit=1')
             .then(function (res) { return res.json(); })
             .then(function (data) {
@@ -1600,7 +1824,7 @@
                 }
             })
             .catch(function (err) {
-                console.warn('Gagal memuat batas administrasi Jakarta Timur:', err);
+                console.warn('Info batas administrasi Jakarta Timur:', err);
             });
 
         // =========================================================================
@@ -1659,18 +1883,16 @@
         map.addLayer(layer_JaringanSungai_2);
 
         // =========================================================================
-        // LAYER 3: AKSI & SURVEI PENANGGULANGAN BANJIR (LOGO BARU SERAGAM PETA & LEGENDA)
+        // LAYER 3: AKSI & SURVEI PENANGGULANGAN BANJIR
         // =========================================================================
         function buildAksiBadgeSVG(category, size) {
             var s = size || 24;
             if (category === 'Bantuan Peralatan Kerja Bakti') {
-                // Lingkaran Teal (#1d7580) dengan ikon kunci pas (peralatan)
                 return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">' +
                     '<circle cx="14" cy="14" r="12.5" fill="#1d7580" stroke="#ffffff" stroke-width="2"/>' +
                     '<path d="M18.4 9.6a3.5 3.5 0 0 0-4.7 4.7l-4.9 4.9a1.2 1.2 0 1 0 1.7 1.7l4.9-4.9a3.5 3.5 0 0 0 4.7-4.7l-2 2-1.7-1.7 2-2z" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>' +
                 '</svg>';
             } else if (category === 'Rescue/Evakuasi') {
-                // Lingkaran Merah/Coral (#e11d48) dengan ikon pelampung penyelamat (rescue)
                 return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">' +
                     '<circle cx="14" cy="14" r="12.5" fill="#e11d48" stroke="#ffffff" stroke-width="2"/>' +
                     '<circle cx="14" cy="14" r="6.2" fill="none" stroke="#ffffff" stroke-width="1.7"/>' +
@@ -1681,7 +1903,6 @@
                     '<line x1="18.4" y1="18.4" x2="15.9" y2="15.9" stroke="#ffffff" stroke-width="1.6"/>' +
                 '</svg>';
             } else {
-                // Lingkaran Ungu (#7c3aed) dengan ikon relawan/tenaga kerja bakti
                 return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">' +
                     '<circle cx="14" cy="14" r="12.5" fill="#7c3aed" stroke="#ffffff" stroke-width="2"/>' +
                     '<circle cx="11.5" cy="10.5" r="2.1" fill="#ffffff"/>' +
@@ -1698,20 +1919,11 @@
             var lower = rawVal.toLowerCase();
 
             if (lower.indexOf('peralatan') !== -1 || lower.indexOf('alat') !== -1) {
-                return {
-                    category: 'Bantuan Peralatan Kerja Bakti',
-                    color: '#1d7580'
-                };
+                return { category: 'Bantuan Peralatan Kerja Bakti', color: '#1d7580' };
             } else if (lower.indexOf('rescue') !== -1 || lower.indexOf('evakuasi') !== -1) {
-                return {
-                    category: 'Rescue/Evakuasi',
-                    color: '#e11d48'
-                };
+                return { category: 'Rescue/Evakuasi', color: '#e11d48' };
             } else {
-                return {
-                    category: 'Bantuan Kerja Bakti (Tenaga)',
-                    color: '#7c3aed'
-                };
+                return { category: 'Bantuan Kerja Bakti (Tenaga)', color: '#7c3aed' };
             }
         }
 
@@ -1774,7 +1986,7 @@
         map.addLayer(layer_AksiSurveiPenanggulanganBanjir_3);
 
         // =========================================================================
-        // TABLE OF CONTENTS ALA ARCMAP & DATA IMPORT (LAYER PENGGUNA)
+        // TABLE OF CONTENTS ALA ARCMAP & KLASIFIKASI OTOMATIS DATA IMPORT
         // =========================================================================
         var tocLayersConfig = [
             {
@@ -1838,6 +2050,7 @@
         ];
 
         var importedLayersList = [];
+        var classificationPalette = ['#22c55e', '#eab308', '#f97316', '#ef4444', '#991b1b', '#8b5cf6', '#06b6d4'];
 
         function syncLayerZOrder() {
             var total = tocLayersConfig.length;
@@ -1867,8 +2080,102 @@
                     if (m.setOpacity) m.setOpacity(val);
                 });
             } else if (item.type === 'imported') {
-                item.layer.setStyle({ opacity: val, fillOpacity: val * 0.45 });
+                applyImportedClassification(item, item.classifyField);
             }
+        }
+
+        // Mesin Klasifikasi Otomatis untuk Data Import
+        function applyImportedClassification(imp, fieldName) {
+            imp.classifyField = fieldName;
+            imp.legendClasses = [];
+
+            if (!fieldName || fieldName === '__NONE__') {
+                imp.geoData.features.forEach(function (f) {
+                    if (f.properties) delete f.properties._kelas_auto;
+                });
+                imp.layer.setStyle(function () {
+                    return {
+                        color: '#047857',
+                        weight: 2.2,
+                        fillColor: '#10b981',
+                        fillOpacity: imp.opacity * 0.55,
+                        opacity: imp.opacity
+                    };
+                });
+                imp.legendClasses.push({ color: '#10b981', label: 'Tunggal / Belum Diklasifikasi (' + imp.featureCount + ')' });
+                return;
+            }
+
+            var rawValues = [];
+            imp.geoData.features.forEach(function (f) {
+                var v = f.properties ? f.properties[fieldName] : null;
+                if (v !== null && v !== undefined && String(v).trim() !== '') {
+                    rawValues.push(v);
+                }
+            });
+
+            var numericValues = rawValues.map(function (v) { return parseFloat(v); }).filter(function (n) { return !isNaN(n); });
+            var isNumeric = (numericValues.length > 0 && numericValues.length === rawValues.length);
+
+            if (isNumeric && numericValues.length >= 2) {
+                var minV = Math.min.apply(null, numericValues);
+                var maxV = Math.max.apply(null, numericValues);
+                if (maxV > minV) {
+                    var numClasses = 4;
+                    var step = (maxV - minV) / numClasses;
+                    var classLabels = ['Rendah', 'Sedang', 'Tinggi', 'Sangat Tinggi'];
+                    var colors = ['#22c55e', '#eab308', '#f97316', '#dc2626'];
+
+                    for (var c = 0; c < numClasses; c++) {
+                        var low = minV + c * step;
+                        var high = (c === numClasses - 1) ? maxV : (minV + (c + 1) * step);
+                        imp.legendClasses.push({
+                            color: colors[c],
+                            label: classLabels[c] + ' (' + low.toFixed(2) + ' – ' + high.toFixed(2) + ')'
+                        });
+                    }
+
+                    imp.geoData.features.forEach(function (f) {
+                        var num = parseFloat(f.properties ? f.properties[fieldName] : NaN);
+                        if (isNaN(num)) {
+                            f.properties._kelas_auto = 'Tidak Ada Data';
+                            f.properties._color_auto = '#94a3b8';
+                        } else {
+                            var idx = Math.min(numClasses - 1, Math.floor((num - minV) / step));
+                            f.properties._kelas_auto = classLabels[idx];
+                            f.properties._color_auto = colors[idx];
+                        }
+                    });
+                } else {
+                    imp.legendClasses.push({ color: '#0284c7', label: fieldName + ': ' + minV });
+                    imp.geoData.features.forEach(function (f) {
+                        f.properties._kelas_auto = String(minV);
+                        f.properties._color_auto = '#0284c7';
+                    });
+                }
+            } else {
+                var uniqueVals = [];
+                rawValues.forEach(function (v) {
+                    var s = String(v).trim();
+                    if (uniqueVals.indexOf(s) === -1) uniqueVals.push(s);
+                });
+
+                var colorMap = {};
+                uniqueVals.forEach(function (val, idx) {
+                    var col = classificationPalette[idx % classificationPalette.length];
+                    colorMap[val] = col;
+                    imp.legendClasses.push({ color: col, label: val });
+                });
+
+                imp.geoData.features.forEach(function (f) {
+                    var s = f.properties && f.properties[fieldName] !== undefined ? String(f.properties[fieldName]).trim() : '-';
+                    f.properties._kelas_auto = s;
+                    f.properties._color_auto = colorMap[s] || '#94a3b8';
+                });
+            }
+
+            imp.layer.clearLayers();
+            imp.layer.addData(imp.geoData);
         }
 
         function renderArcMapTOC() {
@@ -1991,10 +2298,28 @@
             renderImportedLayersTOC();
         }
 
+        function refreshExportGeoJSONDropdown() {
+            var sel = document.getElementById('export-geojson-select');
+            if (!sel) return;
+            sel.innerHTML =
+                '<option value="risiko">Tingkat Risiko Banjir (Jakarta Timur)</option>' +
+                '<option value="aksi">Aksi &amp; Survei Penanggulangan Banjir</option>' +
+                '<option value="sungai">Jaringan Sungai Jakarta Timur</option>';
+
+            importedLayersList.forEach(function (imp) {
+                var opt = document.createElement('option');
+                opt.value = 'imp_' + imp.id;
+                opt.textContent = '[Import] ' + imp.name + (imp.classifyField && imp.classifyField !== '__NONE__' ? ' (Terklasifikasi)' : '');
+                sel.appendChild(opt);
+            });
+        }
+
         function renderImportedLayersTOC() {
             var section = document.getElementById('imported-layers-section');
             var listEl = document.getElementById('arcmap-imported-list');
             var countBadge = document.getElementById('imported-count-badge');
+
+            refreshExportGeoJSONDropdown();
 
             if (importedLayersList.length === 0) {
                 section.style.display = 'none';
@@ -2040,6 +2365,25 @@
                 lbl.setAttribute('for', 'chk-imp-' + imp.id);
                 lbl.textContent = imp.name;
 
+                var actionBtns = document.createElement('div');
+                actionBtns.className = 'arcmap-order-btns';
+
+                var zoomBtn = document.createElement('button');
+                zoomBtn.type = 'button';
+                zoomBtn.className = 'arcmap-zoom-btn';
+                zoomBtn.innerHTML = '&#8982;';
+                zoomBtn.title = 'Zoom ke Layer Import Ini';
+                zoomBtn.addEventListener('click', function () {
+                    try {
+                        if (imp.layer.getBounds && imp.layer.getBounds().isValid()) {
+                            var b = imp.layer.getBounds();
+                            if (b.getSouth() >= -90 && b.getNorth() <= 90 && b.getWest() >= -180 && b.getEast() <= 180) {
+                                map.fitBounds(b, { padding: [45, 45], maxZoom: 17 });
+                            }
+                        }
+                    } catch (e) {}
+                });
+
                 var delBtn = document.createElement('button');
                 delBtn.type = 'button';
                 delBtn.className = 'arcmap-remove-btn';
@@ -2051,20 +2395,48 @@
                     renderImportedLayersTOC();
                 });
 
+                actionBtns.appendChild(zoomBtn);
+                actionBtns.appendChild(delBtn);
+
                 row.appendChild(toggleBtn);
                 row.appendChild(cb);
                 row.appendChild(lbl);
-                row.appendChild(delBtn);
+                row.appendChild(actionBtns);
                 card.appendChild(row);
 
                 var details = document.createElement('div');
                 details.className = 'arcmap-layer-details' + (imp.expanded ? '' : ' collapsed');
-                details.innerHTML =
-                    '<div class="arcmap-legend-item"><span class="legend-import-swatch"></span><span>Fitur Import (' + imp.featureCount + ' objek)</span></div>' +
-                    '<div class="arcmap-opacity-row"><span>Opasitas:</span><input type="range" min="10" max="100" value="' + Math.round(imp.opacity * 100) + '"><span class="op-val">' + Math.round(imp.opacity * 100) + '%</span></div>';
 
-                var slider = details.querySelector('input');
-                var valSpan = details.querySelector('.op-val');
+                if (imp.availableFields && imp.availableFields.length > 0) {
+                    var clsBox = document.createElement('div');
+                    clsBox.className = 'classify-field-row';
+                    var optionsHtml = '<option value="__NONE__">-- Simbol Tunggal (Belum Diklasifikasi) --</option>';
+                    imp.availableFields.forEach(function (fld) {
+                        var selectedAttr = (imp.classifyField === fld) ? ' selected' : '';
+                        optionsHtml += '<option value="' + fld + '"' + selectedAttr + '>Klasifikasi: ' + fld + '</option>';
+                    });
+                    clsBox.innerHTML = '<label>Klasifikasi Simbol Otomatis:</label><select class="classify-field-select">' + optionsHtml + '</select>';
+                    var selCls = clsBox.querySelector('select');
+                    selCls.addEventListener('change', function () {
+                        applyImportedClassification(imp, this.value);
+                        renderImportedLayersTOC();
+                    });
+                    details.appendChild(clsBox);
+                }
+
+                (imp.legendClasses || []).forEach(function (lc) {
+                    var lgRow = document.createElement('div');
+                    lgRow.className = 'arcmap-legend-item';
+                    lgRow.innerHTML = '<span class="legend-import-swatch" style="background:' + lc.color + ';border-color:#1e293b;"></span><span>' + lc.label + '</span>';
+                    details.appendChild(lgRow);
+                });
+
+                var opRow = document.createElement('div');
+                opRow.className = 'arcmap-opacity-row';
+                opRow.innerHTML = '<span>Opasitas:</span><input type="range" min="10" max="100" value="' + Math.round(imp.opacity * 100) + '"><span class="op-val">' + Math.round(imp.opacity * 100) + '%</span>';
+
+                var slider = opRow.querySelector('input');
+                var valSpan = opRow.querySelector('.op-val');
                 slider.addEventListener('input', function () {
                     var newOp = parseInt(this.value, 10) / 100;
                     valSpan.textContent = this.value + '%';
@@ -2080,84 +2452,180 @@
         renderArcMapTOC();
 
         // =========================================================================
-        // IMPORT MULTI-FORMAT (SHP / ZIP, KML, KMZ, GEOJSON)
+        // IMPORT MULTI-FORMAT AMAN & MULTI-PROYEKSI (WGS84, UTM 48S, TM-3 JAKARTA)
         // =========================================================================
         var importInput = document.getElementById('import-spatial-input');
         var importFeedback = document.getElementById('import-feedback');
 
-        function addImportedGeoJSONToMap(geoData, layerTitle) {
-            if (!geoData) {
-                alert('Data spasial kosong atau tidak terbaca.');
-                return;
+        if (window.proj4) {
+            proj4.defs('EPSG:32748', '+proj=utm +zone=48 +south +datum=WGS84 +units=m +no_defs');
+            proj4.defs('EPSG:23834', '+proj=tmerc +lat_0=0 +lon_0=109.5 +k=0.9999 +x_0=200000 +y_0=1500000 +datum=WGS84 +units=m +no_defs');
+            proj4.defs('EPSG:23833', '+proj=tmerc +lat_0=0 +lon_0=106.5 +k=0.9999 +x_0=200000 +y_0=1500000 +datum=WGS84 +units=m +no_defs');
+            proj4.defs('EPSG:3857', '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +no_defs');
+        }
+
+        function reprojectXYToWGS84(x, y) {
+            if (Math.abs(x) <= 180 && Math.abs(y) <= 90) {
+                return [x, y];
             }
-            if (Array.isArray(geoData)) {
-                var merged = { type: 'FeatureCollection', features: [] };
-                geoData.forEach(function (fc) {
-                    if (fc && fc.features) merged.features = merged.features.concat(fc.features);
+            if (!window.proj4) return [x, y];
+
+            if (Math.abs(x) > 2000000 && Math.abs(y) < 20000000) {
+                return proj4('EPSG:3857', 'EPSG:4326', [x, y]);
+            }
+            if (x > 100000 && x < 450000 && y > 500000 && y < 1200000) {
+                return proj4('EPSG:23833', 'EPSG:4326', [x, y]);
+            }
+            if (x > 400000 && x < 900000 && y > 8500000 && y < 10000000) {
+                return proj4('EPSG:32748', 'EPSG:4326', [x, y]);
+            }
+            return [x, y];
+        }
+
+        function normalizeCoordsArray(coords) {
+            if (!Array.isArray(coords)) return coords;
+            if (coords.length >= 2 && typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+                var res = reprojectXYToWGS84(coords[0], coords[1]);
+                return [res[0], res[1]];
+            }
+            return coords.map(normalizeCoordsArray);
+        }
+
+        function normalizeGeoJSON(raw) {
+            var fc = { type: 'FeatureCollection', features: [] };
+            if (!raw) return fc;
+
+            if (Array.isArray(raw)) {
+                raw.forEach(function (item) {
+                    var sub = normalizeGeoJSON(item);
+                    fc.features = fc.features.concat(sub.features);
                 });
-                geoData = merged;
-            }
-            if (!geoData.features && !geoData.geometry && !geoData.coordinates) {
-                alert('Format geometri tidak dikenali.');
-                return;
+                return fc;
             }
 
-            var paneName = 'pane_Imported_' + Date.now();
-            map.createPane(paneName);
-            map.getPane(paneName).style.zIndex = 415 + importedLayersList.length;
-
-            var importedGeoLayer = L.geoJSON(geoData, {
-                pane: paneName,
-                style: {
-                    color: '#047857',
-                    weight: 2.2,
-                    fillColor: '#10b981',
-                    fillOpacity: 0.45
-                },
-                pointToLayer: function (feature, latlng) {
-                    return L.circleMarker(latlng, {
-                        pane: paneName,
-                        radius: 6.5,
-                        color: '#ffffff',
-                        weight: 1.5,
-                        fillColor: '#10b981',
-                        fillOpacity: 0.95
-                    });
-                },
-                onEachFeature: function (feature, layer) {
-                    var props = feature.properties || {};
-                    var keys = Object.keys(props);
-                    var rowsHtml = '';
-                    if (keys.length === 0) {
-                        rowsHtml = '<tr><th>Keterangan</th><td>-</td></tr>';
-                    } else {
-                        keys.slice(0, 8).forEach(function (k) {
-                            rowsHtml += '<tr><th>' + k + '</th><td>' + formatVal(props[k]) + '</td></tr>';
+            if (raw.type === 'FeatureCollection' && Array.isArray(raw.features)) {
+                raw.features.forEach(function (f) {
+                    if (f && f.geometry && f.geometry.coordinates) {
+                        fc.features.push({
+                            type: 'Feature',
+                            properties: Object.assign({}, f.properties || {}),
+                            geometry: {
+                                type: f.geometry.type,
+                                coordinates: normalizeCoordsArray(f.geometry.coordinates)
+                            }
                         });
                     }
-                    layer.bindPopup('<div class="popup-card-header">Data Import: ' + layerTitle + '</div><table class="popup-card-table">' + rowsHtml + '</table>');
-                }
-            }).addTo(map);
-
-            if (importedGeoLayer.getBounds && importedGeoLayer.getBounds().isValid()) {
-                map.fitBounds(importedGeoLayer.getBounds(), { padding: [40, 40] });
+                });
+            } else if (raw.type === 'Feature' && raw.geometry && raw.geometry.coordinates) {
+                fc.features.push({
+                    type: 'Feature',
+                    properties: Object.assign({}, raw.properties || {}),
+                    geometry: {
+                        type: raw.geometry.type,
+                        coordinates: normalizeCoordsArray(raw.geometry.coordinates)
+                    }
+                });
+            } else if (raw.type && raw.coordinates) {
+                fc.features.push({
+                    type: 'Feature',
+                    properties: {},
+                    geometry: {
+                        type: raw.type,
+                        coordinates: normalizeCoordsArray(raw.coordinates)
+                    }
+                });
             }
+            return fc;
+        }
 
-            var count = geoData.features ? geoData.features.length : 1;
-            importedLayersList.push({
-                id: String(Date.now()),
-                name: layerTitle,
-                layer: importedGeoLayer,
-                pane: paneName,
-                type: 'imported',
-                opacity: 1.0,
-                expanded: true,
-                featureCount: count
-            });
+        function addImportedGeoJSONToMap(rawGeoData, layerTitle) {
+            try {
+                var geoData = normalizeGeoJSON(rawGeoData);
+                if (!geoData.features || geoData.features.length === 0) {
+                    importFeedback.innerHTML = '<span style="color:#dc2626;">File tidak memiliki objek geometri yang valid.</span>';
+                    return;
+                }
 
-            syncLayerZOrder();
-            renderImportedLayersTOC();
-            importFeedback.innerHTML = 'Berhasil mengimpor <b>' + layerTitle + '</b> (' + count + ' fitur) ke dalam <em>Data Import (Layer Pengguna)</em>.';
+                var fieldSet = [];
+                geoData.features.forEach(function (f) {
+                    if (f.properties) {
+                        Object.keys(f.properties).forEach(function (k) {
+                            if (k !== '_kelas_auto' && k !== '_color_auto' && fieldSet.indexOf(k) === -1) {
+                                fieldSet.push(k);
+                            }
+                        });
+                    }
+                });
+
+                var paneName = 'pane_Imported_' + Date.now();
+                map.createPane(paneName);
+                map.getPane(paneName).style.zIndex = 415 + importedLayersList.length;
+
+                var impRecord = {
+                    id: String(Date.now()),
+                    name: layerTitle,
+                    geoData: geoData,
+                    layer: null,
+                    pane: paneName,
+                    type: 'imported',
+                    opacity: 0.85,
+                    expanded: true,
+                    featureCount: geoData.features.length,
+                    availableFields: fieldSet,
+                    classifyField: '__NONE__',
+                    legendClasses: [{ color: '#10b981', label: 'Tunggal / Belum Diklasifikasi (' + geoData.features.length + ')' }]
+                };
+
+                var importedGeoLayer = L.geoJSON(geoData, {
+                    pane: paneName,
+                    style: function (feature) {
+                        var col = (feature.properties && feature.properties._color_auto) ? feature.properties._color_auto : '#10b981';
+                        return {
+                            color: '#1e293b',
+                            weight: 1.8,
+                            fillColor: col,
+                            fillOpacity: impRecord.opacity * 0.65,
+                            opacity: impRecord.opacity
+                        };
+                    },
+                    pointToLayer: function (feature, latlng) {
+                        if (!latlng || isNaN(latlng.lat) || isNaN(latlng.lng)) return null;
+                        var col = (feature.properties && feature.properties._color_auto) ? feature.properties._color_auto : '#10b981';
+                        return L.circleMarker(latlng, {
+                            pane: paneName,
+                            radius: 7,
+                            color: '#ffffff',
+                            weight: 1.6,
+                            fillColor: col,
+                            fillOpacity: impRecord.opacity
+                        });
+                    },
+                    onEachFeature: function (feature, layer) {
+                        var props = feature.properties || {};
+                        var keys = Object.keys(props).filter(function (k) { return k !== '_color_auto'; });
+                        var rowsHtml = '';
+                        if (keys.length === 0) {
+                            rowsHtml = '<tr><th>Keterangan</th><td>-</td></tr>';
+                        } else {
+                            keys.slice(0, 10).forEach(function (k) {
+                                var labelKey = (k === '_kelas_auto') ? 'Kelas Klasifikasi' : k;
+                                rowsHtml += '<tr><th>' + labelKey + '</th><td>' + formatVal(props[k]) + '</td></tr>';
+                            });
+                        }
+                        layer.bindPopup('<div class="popup-card-header">Data Import: ' + layerTitle + '</div><table class="popup-card-table">' + rowsHtml + '</table>');
+                    }
+                }).addTo(map);
+
+                impRecord.layer = importedGeoLayer;
+                importedLayersList.push(impRecord);
+
+                syncLayerZOrder();
+                renderImportedLayersTOC();
+                importFeedback.innerHTML = '<span style="color:#047857;">Berhasil mengimpor <b>' + layerTitle + '</b> (' + geoData.features.length + ' fitur). Buka tab <b>Layer</b> untuk memilih kolom klasifikasi warna.</span>';
+            } catch (err) {
+                console.error('Error import layer:', err);
+                importFeedback.innerHTML = '<span style="color:#dc2626;">Gagal menampilkan layer: ' + err.message + '</span>';
+            }
         }
 
         importInput.addEventListener('change', function (e) {
@@ -2176,7 +2644,7 @@
                         var geoData = JSON.parse(evt.target.result);
                         addImportedGeoJSONToMap(geoData, baseName);
                     } catch (err) {
-                        alert('Gagal membaca file GeoJSON: ' + err.message);
+                        importFeedback.innerHTML = '<span style="color:#dc2626;">Gagal membaca file GeoJSON: ' + err.message + '</span>';
                     }
                 };
                 reader.readAsText(file);
@@ -2188,7 +2656,7 @@
                         var converted = toGeoJSON.kml(dom);
                         addImportedGeoJSONToMap(converted, baseName);
                     } catch (err) {
-                        alert('Gagal membaca file KML: ' + err.message);
+                        importFeedback.innerHTML = '<span style="color:#dc2626;">Gagal membaca file KML: ' + err.message + '</span>';
                     }
                 };
                 kmlReader.readAsText(file);
@@ -2203,7 +2671,7 @@
                             }
                         });
                         if (!kmlEntry) {
-                            alert('File KMZ tidak berisi dokumen KML di dalamnya.');
+                            importFeedback.innerHTML = '<span style="color:#dc2626;">File KMZ tidak berisi dokumen KML di dalamnya.</span>';
                             return;
                         }
                         return kmlEntry.async('string').then(function (kmlText) {
@@ -2212,7 +2680,7 @@
                             addImportedGeoJSONToMap(converted, baseName);
                         });
                     }).catch(function (err) {
-                        alert('Gagal mengekstrak file KMZ: ' + err.message);
+                        importFeedback.innerHTML = '<span style="color:#dc2626;">Gagal mengekstrak file KMZ: ' + err.message + '</span>';
                     });
                 };
                 kmzReader.readAsArrayBuffer(file);
@@ -2223,7 +2691,7 @@
                         shp(evt.target.result).then(function (geojson) {
                             addImportedGeoJSONToMap(geojson, baseName);
                         }).catch(function (err) {
-                            alert('Gagal membaca Shapefile (.zip): ' + err.message);
+                            importFeedback.innerHTML = '<span style="color:#dc2626;">Gagal membaca Shapefile (.zip): ' + err.message + '</span>';
                         });
                     } else {
                         try {
@@ -2236,20 +2704,75 @@
                             };
                             addImportedGeoJSONToMap(fc, baseName);
                         } catch (err) {
-                            alert('Gagal membaca file .shp tunggal (disarankan mengunggah paket .zip berisi .shp, .shx, .dbf): ' + err.message);
+                            importFeedback.innerHTML = '<span style="color:#dc2626;">File .shp tunggal gagal dibaca. Unggah paket .zip berisi (.shp, .shx, .dbf, .prj): ' + err.message + '</span>';
                         }
                     }
                 };
                 shpReader.readAsArrayBuffer(file);
             } else {
-                alert('Format file belum didukung. Gunakan .shp, .zip (Shapefile), .kml, .kmz, atau .geojson.');
+                importFeedback.innerHTML = '<span style="color:#dc2626;">Format file belum didukung. Gunakan .zip (Shapefile), .shp, .kml, .kmz, atau .geojson.</span>';
             }
 
             importInput.value = '';
         });
 
         // =========================================================================
-        // EXPORT LAYOUT PETA LANGSUNG KE JPG & PDF (LOGO BARU SERAGAM & BATAS ADMIN)
+        // EXPORT DATA SPASIAL KE GEOJSON (.geojson)
+        // =========================================================================
+        document.getElementById('export-btn-geojson').addEventListener('click', function () {
+            var targetVal = document.getElementById('export-geojson-select').value;
+            var exportObj = null;
+            var outFileName = 'Data_Spasial_Jakarta_Timur.geojson';
+
+            if (targetVal === 'risiko') {
+                exportObj = json_TingkatRisikoBanjir_1;
+                outFileName = 'Tingkat_Risiko_Banjir_Jakarta_Timur.geojson';
+            } else if (targetVal === 'aksi') {
+                exportObj = json_AksiSurveiPenanggulanganBanjir_3;
+                outFileName = 'Aksi_Survei_Penanggulangan_Banjir_Jaktim.geojson';
+            } else if (targetVal === 'sungai') {
+                exportObj = json_JaringanSungai_2;
+                outFileName = 'Jaringan_Sungai_Jakarta_Timur.geojson';
+            } else if (targetVal.indexOf('imp_') === 0) {
+                var impId = targetVal.replace('imp_', '');
+                var found = importedLayersList.find(function (x) { return x.id === impId; });
+                if (found) {
+                    exportObj = {
+                        type: 'FeatureCollection',
+                        features: found.geoData.features.map(function (f) {
+                            var cleanProps = Object.assign({}, f.properties || {});
+                            if (cleanProps._kelas_auto !== undefined) {
+                                cleanProps['Kelas_Klasifikasi'] = cleanProps._kelas_auto;
+                                delete cleanProps._kelas_auto;
+                            }
+                            delete cleanProps._color_auto;
+                            return {
+                                type: 'Feature',
+                                properties: cleanProps,
+                                geometry: f.geometry
+                            };
+                        })
+                    };
+                    outFileName = found.name.replace(/\s+/g, '_') + '.geojson';
+                }
+            }
+
+            if (!exportObj) return;
+
+            var blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/geo+json' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = outFileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            exportFeedback.textContent = 'Berhasil mengunduh ' + outFileName;
+        });
+
+        // =========================================================================
+        // EXPORT LAYOUT PETA KE JPG & PDF (PROPORSI PRESISI / TIDAK GEPENG)
         // =========================================================================
         var exportFeedback = document.getElementById('export-feedback');
 
@@ -2325,16 +2848,19 @@
             ctx.fillStyle = '#bae6fd';
             ctx.fillText('KOTA ADMINISTRASI JAKARTA TIMUR • PROVINSI DKI JAKARTA', W / 2, 70);
 
-            var bounds = map.getBounds();
-            var minLng = bounds.getWest();
-            var maxLng = bounds.getEast();
-            var minLat = bounds.getSouth();
-            var maxLat = bounds.getNorth();
+            var viewportEl = document.getElementById('map-viewport');
+            var vpW = viewportEl ? viewportEl.clientWidth : window.innerWidth;
+            var vpH = viewportEl ? viewportEl.clientHeight : (window.innerHeight - 58);
+            var mapSize = map.getSize();
+            var centerContainerPt = L.point(mapSize.x / 2, mapSize.y / 2);
+
+            var uniformScale = Math.min(W / Math.max(vpW, 1), mapH / Math.max(vpH, 1));
 
             function projectPt(lng, lat) {
-                var x = ((lng - minLng) / (maxLng - minLng)) * W;
-                var y = mapTop + ((maxLat - lat) / (maxLat - minLat)) * mapH;
-                return [x, y];
+                var cPt = map.latLngToContainerPoint(L.latLng(lat, lng));
+                var dx = (cPt.x - centerContainerPt.x) * uniformScale;
+                var dy = (cPt.y - centerContainerPt.y) * uniformScale;
+                return [(W / 2) + dx, mapTop + (mapH / 2) + dy];
             }
 
             ctx.save();
@@ -2342,7 +2868,7 @@
             ctx.rect(0, mapTop, W, mapH);
             ctx.clip();
 
-            if (currentBearing !== 0) {
+            if (Math.abs(currentBearing) > 0.01) {
                 ctx.translate(W / 2, mapTop + mapH / 2);
                 ctx.rotate((currentBearing * Math.PI) / 180);
                 ctx.translate(-W / 2, -(mapTop + mapH / 2));
@@ -2439,11 +2965,12 @@
                 imp.layer.eachLayer(function (l) {
                     if (!l.feature || !l.feature.geometry) return;
                     var g = l.feature.geometry;
-                    if (g.type === 'Polygon') drawPolygonRings(g.coordinates, 'rgba(16, 185, 129, 0.45)', '#047857', 2.2);
-                    else if (g.type === 'MultiPolygon') g.coordinates.forEach(function (poly) { drawPolygonRings(poly, 'rgba(16, 185, 129, 0.45)', '#047857', 2.2); });
+                    var col = (l.feature.properties && l.feature.properties._color_auto) ? l.feature.properties._color_auto : '#10b981';
+                    if (g.type === 'Polygon') drawPolygonRings(g.coordinates, col, '#1e293b', 2);
+                    else if (g.type === 'MultiPolygon') g.coordinates.forEach(function (poly) { drawPolygonRings(poly, col, '#1e293b', 2); });
                     else if (g.type === 'LineString' || g.type === 'MultiLineString') {
-                        ctx.strokeStyle = '#047857';
-                        ctx.lineWidth = 2.5;
+                        ctx.strokeStyle = col;
+                        ctx.lineWidth = 2.6;
                         var lines = (g.type === 'LineString') ? [g.coordinates] : g.coordinates;
                         lines.forEach(function (line) {
                             ctx.beginPath();
@@ -2456,8 +2983,8 @@
                         });
                     } else if (g.type === 'Point') {
                         var xy = projectPt(g.coordinates[0], g.coordinates[1]);
-                        ctx.fillStyle = '#10b981';
-                        ctx.beginPath(); ctx.arc(xy[0], xy[1], 7, 0, Math.PI * 2); ctx.fill();
+                        ctx.fillStyle = col;
+                        ctx.beginPath(); ctx.arc(xy[0], xy[1], 7.5, 0, Math.PI * 2); ctx.fill();
                         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
                     }
                 });
@@ -2468,7 +2995,7 @@
                 drawPolygonRings(currentBufferPolygon.geometry.coordinates, 'rgba(56, 189, 248, 0.30)', '#0284c7', 3, [8, 6]);
             }
 
-            // 6. Titik Survei & Aksi Penanggulangan Banjir (Simbol Vektor Seragam)
+            // 6. Titik Survei & Aksi Penanggulangan Banjir
             if (map.hasLayer(layer_AksiSurveiPenanggulanganBanjir_3)) {
                 layer_AksiSurveiPenanggulanganBanjir_3.eachLayer(function (l) {
                     if (!l.feature || !l.feature.geometry) return;
